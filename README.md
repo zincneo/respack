@@ -48,6 +48,32 @@ println!("{} 个文件，{} 个数据块", report.files, report.blocks);
 - `ResourceStore::write(path, data) -> Result<(), Error>`：写入资源；
 - `pack_from_config(path) -> Result<PackReport, Error>`：按配置生成资源包。
 
+启用 `bevy` feature 后，还提供 `RespackPlugin` 和 Bevy 资源 `RespackStore`：
+
+```toml
+respack = { version = "0.1", features = ["bevy"] }
+```
+
+```rust
+use respack::RespackPlugin;
+
+const CONFIG: &str = include_str!("../respack-config.ron");
+
+App::new()
+    .add_plugins((
+        RespackPlugin::from_ron(CONFIG, "resource-pack")?,
+        DefaultPlugins.set(AssetPlugin {
+            file_path: ".".into(),
+            ..default()
+        }),
+    ));
+```
+
+Bevy 适配固定使用 Bevy `0.19.0`，并关闭其默认 features；默认使用 `respack` 时不会引入 Bevy。
+Bevy `AssetServer` 使用相对于默认 `assets` 根目录的路径，例如 `images/a.png`；插件内部映射到
+归档中的 `assets/images/a.png`。`RespackStore` 则使用完整路径，例如 `data/locales/zh-CN.json`，
+并作为 Bevy Resource 插入 World。
+
 ## 配置
 
 ```ron

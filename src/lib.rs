@@ -3,6 +3,12 @@
 //! 应用只需要提供配置和资源包根目录，然后通过逻辑路径读写字节数据。
 //! Debug 和 Release 的文件处理细节由本 crate 内部决定。
 
+#[cfg(feature = "bevy")]
+mod bevy;
+
+#[cfg(feature = "bevy")]
+pub use bevy::{RespackPlugin, RespackStore};
+
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -39,10 +45,7 @@ impl ResourceStore {
     ///
     /// 适合配合 `include_str!` 使用，将配置编译进应用程序，运行时不再依赖
     /// 外部的 RON 文件。`archive_root` 仍然是 Release 下资源包所在的目录。
-    pub fn from_ron(
-        ron: &str,
-        archive_root: impl AsRef<Path>,
-    ) -> Result<Self, Error> {
+    pub fn from_ron(ron: &str, archive_root: impl AsRef<Path>) -> Result<Self, Error> {
         let config = Config::from_ron(ron)?;
         Self::from_config(config, archive_root)
     }
