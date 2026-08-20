@@ -22,6 +22,7 @@ const NONCE_SIZE: usize = 24;
 const TAG_SIZE: usize = 16;
 
 /// 供不同资源用途使用的 32 字节加密密钥。
+#[derive(Clone)]
 pub struct Key {
     bytes: Zeroizing<[u8; KEY_SIZE]>,
 }
@@ -61,6 +62,7 @@ impl Display for Key {
 }
 
 /// 加解密时使用的格式标识和认证上下文。
+#[derive(Clone)]
 pub struct Magic {
     bytes: Vec<u8>,
 }

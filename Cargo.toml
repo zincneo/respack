@@ -20,6 +20,7 @@ hex = "0.4"
 lz4_flex = "0.11"
 ron = "0.8"
 respack-config = { path = "crates/respack-config" }
+respack-archive = { path = "crates/respack-archive" }
 owo-colors = "4"
 respack-crypto = { path = "crates/respack-crypto" }
 serde = { version = "1", features = ["derive"] }
@@ -44,3 +45,10 @@ lto = "fat"
 codegen-units = 1
 panic = "abort"
 incremental = false
+
+[dependencies]
+lz4_flex.workspace = true
+respack-archive.workspace = true
+respack-config.workspace = true
+respack-crypto.workspace = true
+thiserror.workspace = true

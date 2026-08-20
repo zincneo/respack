@@ -219,6 +219,13 @@ dependencies = [
 [[package]]
 name = "respack"
 version = "0.1.0"
+dependencies = [
+ "lz4_flex",
+ "respack-archive",
+ "respack-config",
+ "respack-crypto",
+ "thiserror",
+]
 
 [[package]]
 name = "respack-archive"

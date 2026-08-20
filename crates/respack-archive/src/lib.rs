@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use lz4_flex::compress_prepend_size;
+use lz4_flex::{compress_prepend_size, decompress_size_prepended};
 use respack_config::Config;
 use respack_crypto::{Error as CryptoError, encrypt};
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,97 @@ const INDEX_FILE: &str = "respack.index";
 pub fn pack_from_config(path: impl AsRef<Path>) -> Result<PackReport, Error> {
     let config = Config::load(path)?;
     pack(&config)
+}
+
+/// 已生成资源包的只读访问器。
+pub struct Archive {
+    root: PathBuf,
+    index: Index,
+    archive_key: respack_crypto::Key,
+    magic: respack_crypto::Magic,
+}
+
+impl Archive {
+    /// 从资源包根目录加载并解密索引。
+    pub fn open(root: impl AsRef<Path>, config: &Config) -> Result<Self, Error> {
+        let root = root.as_ref().to_path_buf();
+        let index_path = root.join(INDEX_FILE);
+        let encrypted = fs::read(&index_path).map_err(|source| Error::ReadIndex {
+            path: index_path,
+            source,
+        })?;
+        let encoded = respack_crypto::decrypt(&config.keys.index, &config.crypto.magic, &encrypted)
+            .map_err(Error::DecryptIndex)?;
+        let index = bincode::deserialize(&encoded).map_err(Error::DeserializeIndex)?;
+
+        Ok(Self {
+            root,
+            index,
+            archive_key: config.keys.archive.clone(),
+            magic: config.crypto.magic.clone(),
+        })
+    }
+
+    /// 按逻辑路径读取资源。资源不存在时返回 `Ok(None)`。
+    pub fn read(&self, path: impl AsRef<Path>) -> Result<Option<Vec<u8>>, Error> {
+        let logical_path = normalize_logical_path(path.as_ref());
+        let Some(entry) = self.index.files.get(&logical_path) else {
+            return Ok(None);
+        };
+
+        let mut blocks = BTreeMap::new();
+        let mut content = Vec::with_capacity(entry.size as usize);
+
+        for part in &entry.parts {
+            if !blocks.contains_key(&part.block) {
+                let block_path = self.root.join(format!("respack-{:03}.bin", part.block));
+                let encrypted = fs::read(&block_path).map_err(|source| Error::ReadBlock {
+                    block: part.block,
+                    path: block_path,
+                    source,
+                })?;
+                let compressed =
+                    respack_crypto::decrypt(&self.archive_key, &self.magic, &encrypted).map_err(
+                        |source| Error::DecryptBlock {
+                            block: part.block,
+                            source,
+                        },
+                    )?;
+                let decompressed = decompress_size_prepended(&compressed).map_err(|source| {
+                    Error::DecompressBlock {
+                        block: part.block,
+                        message: source.to_string(),
+                    }
+                })?;
+                blocks.insert(part.block, decompressed);
+            }
+
+            let block = blocks.get(&part.block).expect("数据块刚刚写入缓存");
+            let start = usize::try_from(part.offset).map_err(|_| Error::InvalidPart {
+                path: logical_path.clone(),
+            })?;
+            let length = usize::try_from(part.length).map_err(|_| Error::InvalidPart {
+                path: logical_path.clone(),
+            })?;
+            let end = start
+                .checked_add(length)
+                .ok_or_else(|| Error::InvalidPart {
+                    path: logical_path.clone(),
+                })?;
+            if end > block.len() {
+                return Err(Error::InvalidPart {
+                    path: logical_path.clone(),
+                });
+            }
+            content.extend_from_slice(&block[start..end]);
+        }
+
+        if content.len() as u64 != entry.size {
+            return Err(Error::InvalidPart { path: logical_path });
+        }
+
+        Ok(Some(content))
+    }
 }
 
 /// 根据已经解析的配置生成资源归档。
@@ -147,6 +238,14 @@ fn logical_path(root: &Path, relative: &Path) -> String {
     }
 }
 
+fn normalize_logical_path(path: &Path) -> String {
+    let mut value = path.to_string_lossy().replace('\\', "/");
+    while let Some(stripped) = value.strip_prefix("./") {
+        value = stripped.to_owned();
+    }
+    value
+}
+
 fn write_block(
     config: &Config,
     block_id: u64,
@@ -245,4 +344,29 @@ pub enum Error {
     /// 索引序列化失败。
     #[error("索引序列化失败: {0}")]
     SerializeIndex(#[source] Box<bincode::ErrorKind>),
+    /// 无法读取资源包索引。
+    #[error("无法读取资源包索引: {path}: {source}")]
+    ReadIndex { path: PathBuf, source: io::Error },
+    /// 索引解密失败。
+    #[error("资源包索引解密失败: {0}")]
+    DecryptIndex(#[source] CryptoError),
+    /// 索引反序列化失败。
+    #[error("资源包索引反序列化失败: {0}")]
+    DeserializeIndex(#[source] Box<bincode::ErrorKind>),
+    /// 无法读取数据块。
+    #[error("无法读取数据块 {block}: {path}: {source}")]
+    ReadBlock {
+        block: u64,
+        path: PathBuf,
+        source: io::Error,
+    },
+    /// 数据块解密失败。
+    #[error("数据块 {block} 解密失败: {source}")]
+    DecryptBlock { block: u64, source: CryptoError },
+    /// 数据块解压失败。
+    #[error("数据块 {block} 解压失败: {message}")]
+    DecompressBlock { block: u64, message: String },
+    /// 索引中的数据块范围不合法。
+    #[error("资源 {path} 的数据块范围无效")]
+    InvalidPart { path: String },
 }
