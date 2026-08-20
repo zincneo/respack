@@ -1,0 +1,12 @@
+[package]
+name = "respack-config"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ron.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+owo-colors.workspace = true

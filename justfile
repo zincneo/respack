@@ -1,0 +1,30 @@
+# 显示所有常用任务。
+default:
+    @just --list
+
+# 检查整个 workspace 是否能够编译。
+check:
+    cargo check --workspace
+
+# 运行整个 workspace 的测试。
+test:
+    cargo test --workspace
+
+# 只运行 respack-config 子 crate 的测试。
+test-config:
+    cargo test -p respack-config
+
+# 检查 Rust 代码格式。
+fmt:
+    cargo fmt --all -- --check
+
+# 编译整个 workspace 的所有示例。
+examples:
+    cargo test --workspace --examples
+
+# 读取并打印 respack-config 的示例 RON 配置。
+config-example:
+    cargo run -p respack-config --example show_config
+
+# 执行格式检查、编译检查和测试。
+verify: fmt check test

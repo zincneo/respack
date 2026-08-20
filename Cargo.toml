@@ -3,4 +3,33 @@ name = "respack"
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
+[workspace]
+members = [
+    ".",
+    "crates/respack-config",
+]
+resolver = "3"
+
+[workspace.dependencies]
+ron = "0.8"
+owo-colors = "4"
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+# Debug 侧重编译速度、增量编译和完整调试信息。
+[profile.dev]
+opt-level = 0
+debug = "full"
+debug-assertions = true
+overflow-checks = true
+incremental = true
+
+# Release 侧重运行速度和较小的最终产物。
+[profile.release]
+opt-level = 3
+debug = false
+strip = "symbols"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+incremental = false
