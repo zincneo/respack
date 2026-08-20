@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 ron.workspace = true
+respack-crypto.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 

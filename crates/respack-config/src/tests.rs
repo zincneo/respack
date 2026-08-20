@@ -5,6 +5,7 @@ use super::{Config, ConfigError, MAX_CHUNK_SIZE, MIN_CHUNK_SIZE};
 const FILE_KEY: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 const INDEX_KEY: &str = "1111222233334444555566667777888811112222333344445555666677778888";
 const ARCHIVE_KEY: &str = "2222333344445555666677778888999922223333444455556666777788889999";
+const MAGIC: &str = "72737061636b7631";
 
 fn valid_ron() -> String {
     format!(
@@ -15,6 +16,9 @@ fn valid_ron() -> String {
                 file: "{FILE_KEY}",
                 index: "{INDEX_KEY}",
                 archive: "{ARCHIVE_KEY}",
+            ),
+            crypto: (
+                magic: "{MAGIC}",
             ),
             inputs: ["assets", "data"],
         )"#
@@ -28,9 +32,10 @@ fn parses_valid_config() {
 
     assert_eq!(config.archive, PathBuf::from("resource-pack"));
     assert_eq!(config.chunk_size, MIN_CHUNK_SIZE);
-    assert_eq!(config.keys.file, FILE_KEY);
-    assert_eq!(config.keys.index, INDEX_KEY);
-    assert_eq!(config.keys.archive, ARCHIVE_KEY);
+    assert_eq!(config.keys.file.to_string(), FILE_KEY);
+    assert_eq!(config.keys.index.to_string(), INDEX_KEY);
+    assert_eq!(config.keys.archive.to_string(), ARCHIVE_KEY);
+    assert_eq!(config.crypto.magic.to_string(), MAGIC);
     assert_eq!(
         config.inputs,
         [PathBuf::from("assets"), PathBuf::from("data")]
@@ -116,7 +121,10 @@ fn rejects_invalid_file_key() {
     let ron = valid_ron().replace(FILE_KEY, "not-a-64-character-hex-key");
     let error = Config::from_ron(&ron).expect_err("错误的 file 密钥应该校验失败");
 
-    assert!(matches!(error, ConfigError::InvalidKey { name: "file" }));
+    assert!(matches!(
+        error,
+        ConfigError::InvalidKey { name: "file", .. }
+    ));
 }
 
 #[test]
@@ -125,7 +133,10 @@ fn rejects_invalid_index_key() {
     let ron = valid_ron().replace(INDEX_KEY, "not-a-64-character-hex-key");
     let error = Config::from_ron(&ron).expect_err("错误的 index 密钥应该校验失败");
 
-    assert!(matches!(error, ConfigError::InvalidKey { name: "index" }));
+    assert!(matches!(
+        error,
+        ConfigError::InvalidKey { name: "index", .. }
+    ));
 }
 
 #[test]
@@ -134,5 +145,20 @@ fn rejects_invalid_archive_key() {
     let ron = valid_ron().replace(ARCHIVE_KEY, "not-a-64-character-hex-key");
     let error = Config::from_ron(&ron).expect_err("错误的 archive 密钥应该校验失败");
 
-    assert!(matches!(error, ConfigError::InvalidKey { name: "archive" }));
+    assert!(matches!(
+        error,
+        ConfigError::InvalidKey {
+            name: "archive",
+            ..
+        }
+    ));
+}
+
+#[test]
+/// 测试加解密格式标识为空或格式错误时，配置校验返回格式标识错误。
+fn rejects_invalid_magic() {
+    let ron = valid_ron().replace(&format!("magic: \"{MAGIC}\""), "magic: \"\"");
+    let error = Config::from_ron(&ron).expect_err("错误的格式标识应该校验失败");
+
+    assert!(matches!(error, ConfigError::InvalidMagic { .. }));
 }

@@ -28,10 +28,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!();
 
-    println!("{}", "密钥设置（已脱敏）".bold().yellow());
-    println!("  {} {}", "本地文件".bold(), mask_key(&config.keys.file));
-    println!("  {} {}", "索引文件".bold(), mask_key(&config.keys.index));
-    println!("  {} {}", "归档数据".bold(), mask_key(&config.keys.archive));
+    println!("{}", "密钥设置".bold().yellow());
+    println!("  {} {}", "本地文件".bold(), config.keys.file);
+    println!("  {} {}", "索引文件".bold(), config.keys.index);
+    println!("  {} {}", "归档数据".bold(), config.keys.archive);
     println!();
 
     println!("{}", "输入目录".bold().yellow());
@@ -44,11 +44,4 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
-}
-
-/// 只显示密钥首尾字符，避免示例输出完整密钥。
-fn mask_key(key: &str) -> String {
-    let prefix = key.get(..4).unwrap_or_default();
-    let suffix = key.get(key.len().saturating_sub(4)..).unwrap_or_default();
-    format!("{}...{}", prefix.bold().red(), suffix.bold().red())
 }

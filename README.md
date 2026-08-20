@@ -28,7 +28,7 @@ respack/                    # facade，对外提供统一 API
 应用或 xtask
       ↓
    respack
-   ├── respack-config
+   ├── respack-config ── respack-crypto
    ├── respack-archive ── respack-crypto
    └── respack-crypto
 ```
@@ -46,9 +46,9 @@ respack/                    # facade，对外提供统一 API
 
 负责读取和校验 RON 配置文件，提供运行时和打包流程共用的配置对象。
 
-它只描述“应该如何处理”，不执行文件读写、压缩或加解密，包括：归档输出目录、输入目录、切片大小和三类密钥配置。输入目录路径同时作为资源包中的逻辑路径前缀。
+它只描述“应该如何处理”，不执行文件读写或压缩，包括：归档输出目录、输入目录、切片大小和三类密钥配置。配置 crate 将三类密钥解析为 `respack-crypto` 的内部密钥类型，输入目录路径同时作为资源包中的逻辑路径前缀。
 
-依赖：`ron`、`serde`、`thiserror`。
+依赖：`ron`、`serde`、`respack-crypto`、`thiserror`。
 
 ### `respack-crypto`
 
@@ -91,6 +91,9 @@ resource-pack/
         index: "...64 个十六进制字符...",
         archive: "...64 个十六进制字符...",
     ),
+    crypto: (
+        magic: "...16 个十六进制字符...",
+    ),
     inputs: [
         "assets",
         "data",
@@ -103,8 +106,11 @@ resource-pack/
 - `file`：Release 下归档外的本地 `.enc` 文件；
 - `index`：`respack.index`；
 - `archive`：所有 `respack-xxx.bin` 数据块。
+- `crypto.magic`：加解密格式标识和认证上下文。
 
-配置 crate 负责格式解析、密钥长度和切片大小校验。`chunk_size` 必须在 10 MiB 到 2 GiB（含边界）之间；真正的密钥对象和加密操作由 `respack-crypto` 负责。
+三个密钥都必须是 64 个十六进制字符，即 32 字节。`crypto.magic` 必须是 16 个十六进制字符，即 8 字节。它们使用字符串表示，以保留前导零并明确限制字符数量；普通数字无法可靠表示完整的 32 字节密钥。
+
+配置 crate 负责格式解析、密钥转换和切片大小校验。`chunk_size` 必须在 10 MiB 到 2 GiB（含边界）之间；真正的密钥对象和加密操作由 `respack-crypto` 负责。
 
 ## 运行时行为
 

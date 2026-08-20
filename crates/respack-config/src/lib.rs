@@ -8,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use respack_crypto::{Key, Magic};
 use serde::Deserialize;
 use thiserror::Error;
 
@@ -21,7 +22,7 @@ pub const MIN_CHUNK_SIZE: u64 = 10 * 1024 * 1024;
 pub const MAX_CHUNK_SIZE: u64 = 2 * 1024 * 1024 * 1024;
 
 /// 资源打包和运行时读取共用的配置。
-#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Config {
     /// 打包时生成资源包的输出目录。
     pub archive: PathBuf,
@@ -29,6 +30,8 @@ pub struct Config {
     pub chunk_size: u64,
     /// 三类资源数据使用的密钥配置。
     pub keys: Keys,
+    /// 加解密使用的格式标识。
+    pub crypto: CryptoConfig,
     /// 需要被打包的输入目录。
     ///
     /// 输入目录的路径同时作为资源在归档中的逻辑路径前缀。
@@ -49,7 +52,8 @@ impl Config {
 
     /// 解析 RON 配置，同时执行基础字段校验。
     pub fn from_ron(content: &str) -> Result<Self, ConfigError> {
-        let config: Self = ron::from_str(content).map_err(ConfigError::Parse)?;
+        let raw: RawConfig = ron::from_str(content).map_err(ConfigError::Parse)?;
+        let config = Self::try_from(raw)?;
         config.validate()?;
         Ok(config)
     }
@@ -63,8 +67,6 @@ impl Config {
         if !(MIN_CHUNK_SIZE..=MAX_CHUNK_SIZE).contains(&self.chunk_size) {
             return Err(ConfigError::InvalidChunkSize);
         }
-
-        self.keys.validate()?;
 
         if self.inputs.is_empty() {
             return Err(ConfigError::NoInputs);
@@ -80,15 +82,33 @@ impl Config {
     }
 }
 
+impl TryFrom<RawConfig> for Config {
+    type Error = ConfigError;
+
+    fn try_from(raw: RawConfig) -> Result<Self, Self::Error> {
+        Ok(Self {
+            archive: raw.archive,
+            chunk_size: raw.chunk_size,
+            keys: Keys::try_from(raw.keys)?,
+            crypto: CryptoConfig {
+                magic: Magic::from_hex(&raw.crypto.magic)
+                    .map_err(|source| ConfigError::InvalidMagic { source })?,
+            },
+            inputs: raw.inputs,
+        })
+    }
+}
+
 impl Display for Config {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         writeln!(formatter, "资源打包配置")?;
         writeln!(formatter, "  归档目录: {}", self.archive.display())?;
         writeln!(formatter, "  切片大小: {} 字节", self.chunk_size)?;
         writeln!(formatter, "  密钥配置:")?;
-        writeln!(formatter, "    本地文件: {}", MaskedKey(&self.keys.file))?;
-        writeln!(formatter, "    索引文件: {}", MaskedKey(&self.keys.index))?;
-        writeln!(formatter, "    归档数据: {}", MaskedKey(&self.keys.archive))?;
+        writeln!(formatter, "    本地文件: {}", self.keys.file)?;
+        writeln!(formatter, "    索引文件: {}", self.keys.index)?;
+        writeln!(formatter, "    归档数据: {}", self.keys.archive)?;
+        writeln!(formatter, "  格式标识: {}", self.crypto.magic)?;
         writeln!(formatter, "  输入目录:")?;
 
         for (index, input) in self.inputs.iter().enumerate() {
@@ -99,43 +119,59 @@ impl Display for Config {
     }
 }
 
-/// 三类资源数据使用的密钥字符串。
-#[derive(Debug, Deserialize, PartialEq, Eq)]
+/// 三类资源数据使用的内部密钥。
+#[derive(Debug)]
 pub struct Keys {
     /// Release 下归档外的本地 `.enc` 文件使用的密钥。
-    pub file: String,
+    pub file: Key,
     /// `respack.index` 使用的密钥。
-    pub index: String,
+    pub index: Key,
     /// `respack-xxx.bin` 数据块使用的密钥。
-    pub archive: String,
+    pub archive: Key,
 }
 
-impl Keys {
-    fn validate(&self) -> Result<(), ConfigError> {
-        for (name, value) in [
-            ("file", &self.file),
-            ("index", &self.index),
-            ("archive", &self.archive),
-        ] {
-            if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-                return Err(ConfigError::InvalidKey { name });
-            }
-        }
+impl TryFrom<RawKeys> for Keys {
+    type Error = ConfigError;
 
-        Ok(())
+    fn try_from(raw: RawKeys) -> Result<Self, Self::Error> {
+        Ok(Self {
+            file: parse_key("file", &raw.file)?,
+            index: parse_key("index", &raw.index)?,
+            archive: parse_key("archive", &raw.archive)?,
+        })
     }
 }
 
-impl Display for Keys {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "file={}, index={}, archive={}",
-            MaskedKey(&self.file),
-            MaskedKey(&self.index),
-            MaskedKey(&self.archive),
-        )
-    }
+/// 加解密相关的配置。
+#[derive(Debug)]
+pub struct CryptoConfig {
+    /// 由配置提供的格式标识和认证上下文。
+    pub magic: Magic,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawConfig {
+    archive: PathBuf,
+    chunk_size: u64,
+    keys: RawKeys,
+    crypto: RawCryptoConfig,
+    inputs: Vec<PathBuf>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawKeys {
+    file: String,
+    index: String,
+    archive: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawCryptoConfig {
+    magic: String,
+}
+
+fn parse_key(name: &'static str, value: &str) -> Result<Key, ConfigError> {
+    Key::from_hex(value).map_err(|source| ConfigError::InvalidKey { name, source })
 }
 
 /// 配置读取、解析或校验失败。
@@ -160,24 +196,20 @@ pub enum ConfigError {
     /// 至少需要一个打包输入目录。
     #[error("至少需要配置一个输入目录")]
     NoInputs,
-    /// 密钥不是 64 个十六进制字符。
-    #[error("{name} 密钥必须是 64 个十六进制字符")]
-    InvalidKey { name: &'static str },
+    /// 密钥格式或长度不合法。
+    #[error("{name} 密钥无效: {source}")]
+    InvalidKey {
+        name: &'static str,
+        #[source]
+        source: respack_crypto::Error,
+    },
+    /// 格式标识格式或长度不合法。
+    #[error("加解密格式标识无效: {source}")]
+    InvalidMagic {
+        #[source]
+        source: respack_crypto::Error,
+    },
     /// 输入目录路径不能为空。
     #[error("第 {index} 个输入目录路径不能为空")]
     EmptyInputPath { index: usize },
-}
-
-/// 用于 Display 输出的脱敏密钥。
-struct MaskedKey<'a>(&'a str);
-
-impl Display for MaskedKey<'_> {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        let prefix = self.0.get(..4).unwrap_or_default();
-        let suffix = self
-            .0
-            .get(self.0.len().saturating_sub(4)..)
-            .unwrap_or_default();
-        write!(formatter, "{prefix}...{suffix}")
-    }
 }

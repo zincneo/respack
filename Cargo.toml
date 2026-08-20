@@ -7,14 +7,25 @@ edition = "2024"
 members = [
     ".",
     "crates/respack-config",
+    "crates/respack-crypto",
+    "crates/respack-archive",
 ]
 resolver = "3"
 
 [workspace.dependencies]
+bincode = "1.3"
+chacha20poly1305 = "0.10"
+getrandom = "0.3"
+hex = "0.4"
+lz4_flex = "0.11"
 ron = "0.8"
+respack-config = { path = "crates/respack-config" }
 owo-colors = "4"
+respack-crypto = { path = "crates/respack-crypto" }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+walkdir = "2"
+zeroize = "1"
 
 # Debug 侧重编译速度、增量编译和完整调试信息。
 [profile.dev]

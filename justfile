@@ -14,6 +14,14 @@ test:
 test-config:
     cargo test -p respack-config
 
+# 只运行 respack-crypto 子 crate 的测试。
+test-crypto:
+    cargo test -p respack-crypto
+
+# 运行 respack-crypto 的加解密示例。
+crypto-example:
+    cargo run -p respack-crypto --example encrypt_text
+
 # 检查 Rust 代码格式。
 fmt:
     cargo fmt --all -- --check
