@@ -226,6 +226,7 @@ version = "0.1.0"
 dependencies = [
  "bincode",
  "lz4_flex",
+ "owo-colors",
  "respack-config",
  "respack-crypto",
  "serde",

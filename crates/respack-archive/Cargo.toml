@@ -11,3 +11,6 @@ respack-crypto.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 walkdir.workspace = true
+
+[dev-dependencies]
+owo-colors.workspace = true

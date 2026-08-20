@@ -76,7 +76,7 @@ resource-pack/
 
 每个数据块独立压缩和加密，索引记录逻辑路径、数据块编号、偏移、长度和解压后的大小，因此读取单个资源不需要解包全部资源。
 
-依赖：`lz4_flex`、`respack-crypto`、`thiserror`。
+依赖：`walkdir`、`lz4_flex`、`bincode`、`serde`、`respack-config`、`respack-crypto`、`thiserror`。
 
 ## 配置文件
 

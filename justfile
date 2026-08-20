@@ -22,6 +22,10 @@ test-crypto:
 crypto-example:
     cargo run -p respack-crypto --example encrypt_text
 
+# 使用 respack-archive 子 crate 根目录下的 RON 配置打包示例目录。
+archive-example:
+    cargo run -p respack-archive --example pack_config
+
 # 检查 Rust 代码格式。
 fmt:
     cargo fmt --all -- --check
