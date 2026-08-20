@@ -1,0 +1,2 @@
+# Release 构建由 build.rs 生成的资源包。
+resource-pack/

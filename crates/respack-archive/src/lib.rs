@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use walkdir::WalkDir;
 
+#[cfg(test)]
+mod tests;
+
 const INDEX_FILE: &str = "respack.index";
 
 /// 根据 RON 配置生成资源归档。
@@ -25,6 +28,7 @@ pub fn pack_from_config(path: impl AsRef<Path>) -> Result<PackReport, Error> {
 }
 
 /// 已生成资源包的只读访问器。
+#[derive(Debug)]
 pub struct Archive {
     root: PathBuf,
     index: Index,

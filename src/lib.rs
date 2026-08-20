@@ -32,6 +32,22 @@ impl ResourceStore {
     /// `respack.index` 和 `respack-xxx.bin` 文件。
     pub fn open(config: impl AsRef<Path>, archive_root: impl AsRef<Path>) -> Result<Self, Error> {
         let config = Config::load(config)?;
+        Self::from_config(config, archive_root)
+    }
+
+    /// 从 RON 配置字符串创建资源 Store。
+    ///
+    /// 适合配合 `include_str!` 使用，将配置编译进应用程序，运行时不再依赖
+    /// 外部的 RON 文件。`archive_root` 仍然是 Release 下资源包所在的目录。
+    pub fn from_ron(
+        ron: &str,
+        archive_root: impl AsRef<Path>,
+    ) -> Result<Self, Error> {
+        let config = Config::from_ron(ron)?;
+        Self::from_config(config, archive_root)
+    }
+
+    fn from_config(config: Config, archive_root: impl AsRef<Path>) -> Result<Self, Error> {
         let archive_root = archive_root.as_ref();
 
         let archive = if cfg!(debug_assertions) {

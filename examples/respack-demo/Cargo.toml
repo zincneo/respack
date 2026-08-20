@@ -1,0 +1,14 @@
+[package]
+name = "respack-demo"
+version = "0.1.0"
+edition = "2024"
+build = "build.rs"
+
+[dependencies]
+respack = { path = "../.." }
+
+[build-dependencies]
+respack-archive = { path = "../../crates/respack-archive" }
+
+[workspace]
+resolver = "3"
